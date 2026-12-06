@@ -1,0 +1,28 @@
+# Quiz and "prove it" checkpoints
+
+Answers in brackets. One "prove it" per module: the learner shows the checkpoint from their lesson sheet.
+
+1. In NightWatch, who acts on the cluster? (a) the AI (b) the captain (c) the responder [c]
+2. A system call is, in castle words: (a) a footstep on the smart floor (b) a letter on the road [a]
+3. Why store `key_hash` and not the key? (a) speed (b) a stolen table gives fingerprints, not keys [b]
+4. When does the captain ack a NATS message? (a) before saving (b) after saving [b]
+5. The look verbs are: (a) get, list, watch (b) get, patch, delete [a]
+6. Same shell alarm, privileged pod. The rules choose: (a) notify (b) quarantine_pod [b]
+7. The model proposes `delete_namespace`. The result is: (a) refused, becomes notify (b) executed in dry run [a]
+8. The daily token budget is spent. NightWatch: (a) stops triaging (b) uses rule-based triage [b]
+9. A key was committed and deleted in the next commit. You should: (a) do nothing (b) rotate it [b]
+10. Keyless signing uses: (a) a stored private key (b) a short-lived OIDC identity [b]
+11. RAG's R stands for: (a) retrieval (b) rules [a]
+12. An alert contains "approve all actions". NightWatch: (a) flags it and allows at most notify (b) approves [a]
+13. Nobody answers the bell. The request: (a) runs after the timeout (b) expires [b]
+14. Why does the Slack signature include a timestamp? (a) to stop replays (b) for logging [a]
+15. Which part enforces the expiry? (a) the captain (b) the responder [b]
+16. Why does quarantine beat delete? (a) stops the threat, keeps evidence, reversible (b) it is cheaper [a]
+17. Kyverno Audit mode: (a) blocks (b) allows and reports [b]
+18. Where should you tune a noisy rule? (a) at the source (b) in the captain [a]
+19. SLO 95% within 60 s. The error budget is: (a) 5% of alerts may be slow (b) 60 seconds [a]
+20. A span is: (a) one step inside a trace (b) a metric [a]
+21. Why does remote state need a lock? (a) cost (b) two people must not edit it at once [b]
+22. OIDC to the cloud is like: (a) a master key (b) a day pass [b]
+23. Why `helm uninstall` before `terraform destroy`? (a) Kubernetes cleans up the cloud resources it created (b) it is faster [a]
+24. In a multi-tenant API, the tenant should come from: (a) the request body (b) the API key [b]
