@@ -45,7 +45,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
         with: { version: v3.16.4 }
       - run: helm dependency build deploy/helm/nightwatch
       - run: helm lint deploy/helm/nightwatch
@@ -84,7 +84,7 @@ jobs:
     needs: [python, helm]
     steps:
       - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
         with: { version: v3.16.4 }
       - uses: helm/kind-action@v1
         with: { cluster_name: nightwatch, config: scripts/kind-config.yaml }
