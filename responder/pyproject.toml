@@ -6,7 +6,7 @@ requires-python = ">=3.12"
 license = { text = "Proprietary" }
 authors = [{ name = "Emmanuel Naweji" }]
 dependencies = [
-  "kopf==1.37.4",
+  "kopf==1.45.2",
   "kubernetes==31.0.0",
 ]
 
