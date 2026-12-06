@@ -7,7 +7,7 @@ license = { text = "Proprietary" }
 authors = [{ name = "Emmanuel Naweji" }]
 dependencies = [
   "kopf==1.37.4",
-  "kubernetes==31.0.0",
+  "kubernetes==37.0.3",
 ]
 
 [project.optional-dependencies]
