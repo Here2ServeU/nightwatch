@@ -33,7 +33,7 @@ data "aws_availability_zones" "available" { state = "available" }
 
 module "vpc" {
   source  = "terraform-aws-modules/vpc/aws"
-  version = "~> 5.16"
+  version = "~> 6.9"
 
   name               = "${var.name}-vpc"
   cidr               = "10.40.0.0/16"
