@@ -1,0 +1,32 @@
+[project]
+name = "nightwatch-responder"
+version = "1.0.0"
+description = "NightWatch responder: the guards' hands. Carries out only allowlisted, approved actions."
+requires-python = ">=3.12"
+license = { text = "Proprietary" }
+authors = [{ name = "Emmanuel Naweji" }]
+dependencies = [
+  "kopf==1.37.4",
+  "kubernetes==31.0.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==8.3.4", "ruff==0.8.4", "mypy==1.14.1"]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["nightwatch_responder*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101"]
+
+[tool.mypy]
+ignore_missing_imports = true
