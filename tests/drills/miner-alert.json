@@ -1,0 +1,13 @@
+{
+  "rule": "NightWatch crypto miner process",
+  "priority": "Critical",
+  "hostname": "nightwatch-worker",
+  "output": "Crypto miner process started (proc=xmrig cmd=xmrig 3600 pod=cpu-burner ns=playground image=busybox)",
+  "output_fields": {
+    "k8s.ns.name": "playground",
+    "k8s.pod.name": "cpu-burner",
+    "container.name": "miner",
+    "container.image.repository": "busybox",
+    "container.image.tag": "1.36"
+  }
+}
