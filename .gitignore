@@ -1,0 +1,29 @@
+# Secrets never enter Git
+.env
+.env.*
+*.pem
+*.key
+backend.hcl
+*.tfvars
+!*.tfvars.example
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
+# Python
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+# Node
+node_modules/
+.next/
+next-env.d.ts
+# Helm
+deploy/helm/nightwatch/charts/
+deploy/helm/nightwatch/Chart.lock
+# OS
+.DS_Store
