@@ -1,0 +1,7 @@
+global:
+  platform: eks
+postgres:
+  inCluster: false        # use Amazon RDS for PostgreSQL with the pgvector extension
+monitoring:
+  serviceMonitor: true
+  prometheusRule: true

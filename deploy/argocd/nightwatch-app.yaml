@@ -1,0 +1,50 @@
+# GitOps: Argo CD keeps every cluster matching main. One Application per cluster.
+# Replace REPO_URL with this repository's URL and pick the values file for the platform.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nightwatch
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: REPO_URL
+    targetRevision: main
+    path: deploy/helm/nightwatch
+    helm:
+      valueFiles:
+        - values.yaml
+        - values-eks.yaml        # or values-gke.yaml, values-aks.yaml, values-openshift.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nightwatch
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nightwatch-watchtowers
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://aquasecurity.github.io/helm-charts/
+      chart: trivy-operator
+      targetRevision: 0.25.0
+      helm:
+        valuesObject:
+          trivy: { ignoreUnfixed: true }
+    - repoURL: https://kyverno.github.io/kyverno/
+      chart: kyverno
+      targetRevision: 3.3.4
+    - repoURL: REPO_URL
+      targetRevision: main
+      path: policies/kyverno
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nightwatch-watchtowers
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]

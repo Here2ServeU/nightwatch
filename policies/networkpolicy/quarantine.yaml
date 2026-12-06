@@ -1,0 +1,16 @@
+# Reference copy of the policy the responder creates in a namespace the first time
+# it quarantines a pod there. Any pod labeled nightwatch.io/quarantine=true gets
+# no traffic in and no traffic out. Removing the label releases it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nightwatch-quarantine
+  labels:
+    app.kubernetes.io/managed-by: nightwatch
+spec:
+  podSelector:
+    matchLabels:
+      nightwatch.io/quarantine: "true"
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress: []

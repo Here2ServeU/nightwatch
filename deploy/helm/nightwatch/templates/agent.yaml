@@ -1,0 +1,133 @@
+{{- $ns := .Release.Namespace -}}
+# The night watch captain. READ-ONLY on the cluster; may only create NightWatchAction requests.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: nightwatch-agent
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: nightwatch-agent-read
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods, events, nodes, namespaces, serviceaccounts]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets, daemonsets]
+    verbs: [get, list, watch]
+  - apiGroups: [aquasecurity.github.io]
+    resources: [vulnerabilityreports]
+    verbs: [get, list, watch]
+  - apiGroups: [wgpolicyk8s.io]
+    resources: [policyreports, clusterpolicyreports]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: nightwatch-agent-read
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: nightwatch-agent-read }
+subjects:
+  - { kind: ServiceAccount, name: nightwatch-agent, namespace: {{ $ns }} }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: nightwatch-agent-requests
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [nightwatch.io]
+    resources: [nightwatchactions]
+    verbs: [create, get, list, watch, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: nightwatch-agent-requests
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: nightwatch-agent-requests }
+subjects:
+  - { kind: ServiceAccount, name: nightwatch-agent, namespace: {{ $ns }} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nightwatch-agent
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+    app.kubernetes.io/name: nightwatch-agent
+spec:
+  replicas: {{ .Values.agent.replicas }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: nightwatch-agent }
+  template:
+    metadata:
+      labels: {{- include "nightwatch.labels" . | nindent 8 }}
+        app.kubernetes.io/name: nightwatch-agent
+    spec:
+      serviceAccountName: nightwatch-agent
+      securityContext: {{- include "nightwatch.podSecurity" . | nindent 8 }}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: agent
+          image: {{ include "nightwatch.image" (list . .Values.agent.image) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports: [{ name: http, containerPort: 8080 }]
+          securityContext: {{- include "nightwatch.containerSecurity" . | nindent 12 }}
+          env:
+            - { name: NIGHTWATCH_TENANT_ID, value: {{ .Values.global.tenantId | quote }} }
+            - { name: NIGHTWATCH_CLUSTER_NAME, value: {{ .Values.global.clusterName | quote }} }
+            - { name: NIGHTWATCH_NAMESPACE, value: {{ $ns | quote }} }
+            - { name: NIGHTWATCH_IN_CLUSTER, value: "true" }
+            - { name: NIGHTWATCH_NATS_URL, value: "nats://{{ .Release.Name }}-nats:4222" }
+            - { name: NIGHTWATCH_GATEWAY_URL, value: "http://nightwatch-gateway:4000" }
+            - { name: NIGHTWATCH_LLM_ENABLED, value: {{ .Values.agent.llmEnabled | quote }} }
+            - { name: NIGHTWATCH_DAILY_TOKEN_BUDGET, value: {{ .Values.agent.dailyTokenBudget | quote }} }
+            - { name: NIGHTWATCH_DRY_RUN, value: {{ .Values.safety.dryRun | quote }} }
+            - { name: NIGHTWATCH_AUTO_ACTIONS_ENABLED, value: {{ .Values.safety.autoActionsEnabled | quote }} }
+            - { name: NIGHTWATCH_APPROVAL_TIMEOUT_SECONDS, value: {{ .Values.safety.approvalTimeoutSeconds | quote }} }
+            - { name: NIGHTWATCH_LOG_LEVEL, value: {{ .Values.agent.logLevel | quote }} }
+            {{- if .Values.agent.otelEndpoint }}
+            - { name: NIGHTWATCH_OTEL_ENDPOINT, value: {{ .Values.agent.otelEndpoint | quote }} }
+            {{- end }}
+            {{- if .Values.postgres.inCluster }}
+            - name: PG_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ .Values.postgres.existingSecret }}, key: password } }
+            - { name: NIGHTWATCH_DATABASE_URL, value: "postgresql://nightwatch:$(PG_PASSWORD)@nightwatch-postgres:5432/nightwatch" }
+            {{- else }}
+            - name: NIGHTWATCH_DATABASE_URL
+              valueFrom: { secretKeyRef: { name: {{ .Values.agent.existingSecret }}, key: database-url } }
+            {{- end }}
+            - name: NIGHTWATCH_GATEWAY_API_KEY
+              valueFrom: { secretKeyRef: { name: {{ .Values.agent.existingSecret }}, key: gateway-api-key, optional: true } }
+            - name: NIGHTWATCH_SLACK_BOT_TOKEN
+              valueFrom: { secretKeyRef: { name: {{ .Values.agent.existingSecret }}, key: slack-bot-token, optional: true } }
+            - name: NIGHTWATCH_SLACK_SIGNING_SECRET
+              valueFrom: { secretKeyRef: { name: {{ .Values.agent.existingSecret }}, key: slack-signing-secret, optional: true } }
+            - name: NIGHTWATCH_API_KEY_HASHES
+              valueFrom: { secretKeyRef: { name: {{ .Values.agent.existingSecret }}, key: api-key-hashes, optional: true } }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+            failureThreshold: 3
+          resources: {{- toYaml .Values.agent.resources | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: { sizeLimit: 64Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nightwatch-agent
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+    app.kubernetes.io/name: nightwatch-agent
+spec:
+  selector: { app.kubernetes.io/name: nightwatch-agent }
+  ports: [{ name: http, port: 8080, targetPort: http }]

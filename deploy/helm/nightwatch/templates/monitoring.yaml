@@ -1,0 +1,48 @@
+{{- if .Values.monitoring.serviceMonitor }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: nightwatch-agent
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels: { app.kubernetes.io/name: nightwatch-agent }
+  endpoints:
+    - { port: http, path: /metrics, interval: 30s }
+{{- end }}
+{{- if .Values.monitoring.prometheusRule }}
+---
+# SLO: 95% of alerts triaged within 60 seconds. Burn alerts page on-call.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: nightwatch-slo
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: nightwatch-slo
+      rules:
+        - record: nightwatch:triage_within_60s:ratio_rate1h
+          expr: |
+            sum(rate(nightwatch_triage_seconds_bucket{le="60"}[1h]))
+            /
+            sum(rate(nightwatch_triage_seconds_count[1h]))
+        - alert: NightWatchTriageSLOBurn
+          expr: nightwatch:triage_within_60s:ratio_rate1h < 0.95
+          for: 15m
+          labels: { severity: page, runbook: slo-triage-latency }
+          annotations:
+            summary: "NightWatch is triaging alerts too slowly"
+            description: "Fewer than 95% of alerts were triaged within 60 seconds over the last hour."
+        - alert: NightWatchAgentDown
+          expr: absent(up{job=~".*nightwatch-agent.*"} == 1)
+          for: 5m
+          labels: { severity: page, runbook: agent-down }
+          annotations:
+            summary: "The night watch captain is not running"
+        - alert: NightWatchInjectionSpike
+          expr: increase(nightwatch_injections_total[30m]) > 5
+          labels: { severity: ticket, runbook: prompt-injection }
+          annotations:
+            summary: "Several alerts carried injected instructions"
+{{- end }}

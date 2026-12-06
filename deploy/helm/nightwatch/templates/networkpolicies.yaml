@@ -1,0 +1,39 @@
+# The castle walls around NightWatch itself: deny by default, open only the roads we use.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nightwatch-default-deny
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/part-of: nightwatch }
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nightwatch-allow-internal
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/part-of: nightwatch }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}   # anything in the nightwatch namespace (agent, dashboard, falcosidekick, NATS)
+---
+# Postgres accepts the agent only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nightwatch-postgres-agent-only
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: nightwatch-postgres }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: nightwatch-agent }
+      ports: [{ port: 5432 }]

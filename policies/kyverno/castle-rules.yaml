@@ -1,0 +1,114 @@
+# Castle rules: Kyverno policies in Audit mode. Breaking one creates a PolicyReport
+# result, which NightWatch turns into an incident. Switch to Enforce when ready.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: nightwatch-disallow-privileged
+  annotations:
+    policies.kyverno.io/title: No privileged containers
+    policies.kyverno.io/severity: high
+spec:
+  validationFailureAction: Audit
+  background: true
+  rules:
+    - name: privileged-containers
+      match:
+        any:
+          - resources: { kinds: [Pod] }
+      exclude:
+        any:
+          - resources: { namespaces: [kube-system, nightwatch, falco] }
+      validate:
+        message: "Privileged containers can take over the node. Remove securityContext.privileged."
+        pattern:
+          spec:
+            =(initContainers):
+              - =(securityContext):
+                  =(privileged): "false"
+            containers:
+              - =(securityContext):
+                  =(privileged): "false"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: nightwatch-require-limits
+  annotations:
+    policies.kyverno.io/title: CPU and memory limits required
+    policies.kyverno.io/severity: medium
+spec:
+  validationFailureAction: Audit
+  background: true
+  rules:
+    - name: limits
+      match:
+        any:
+          - resources: { kinds: [Pod] }
+      exclude:
+        any:
+          - resources: { namespaces: [kube-system] }
+      validate:
+        message: "Set CPU and memory limits so one pod cannot burn the whole bill."
+        pattern:
+          spec:
+            containers:
+              - resources:
+                  limits:
+                    memory: "?*"
+                    cpu: "?*"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: nightwatch-disallow-latest-tag
+  annotations:
+    policies.kyverno.io/title: No latest tag
+    policies.kyverno.io/severity: medium
+spec:
+  validationFailureAction: Audit
+  background: true
+  rules:
+    - name: no-latest
+      match:
+        any:
+          - resources: { kinds: [Pod] }
+      validate:
+        message: "Pin image versions; :latest makes every deploy a surprise."
+        pattern:
+          spec:
+            containers:
+              - image: "!*:latest"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: nightwatch-protect-quarantine-label
+  annotations:
+    policies.kyverno.io/title: Only NightWatch can lift a quarantine
+    policies.kyverno.io/severity: high
+spec:
+  validationFailureAction: Enforce
+  background: false
+  rules:
+    - name: quarantine-label-is-sticky
+      match:
+        any:
+          - resources: { kinds: [Pod], operations: [UPDATE] }
+      exclude:
+        any:
+          - subjects:
+              - { kind: ServiceAccount, name: nightwatch-responder, namespace: nightwatch }
+          - clusterRoles: [cluster-admin]
+      preconditions:
+        all:
+          - key: "{{ request.oldObject.metadata.labels.\"nightwatch.io/quarantine\" || '' }}"
+            operator: Equals
+            value: "true"
+      validate:
+        message: "This pod is quarantined by NightWatch. Ask an admin to release it."
+        deny:
+          conditions:
+            any:
+              - key: "{{ request.object.metadata.labels.\"nightwatch.io/quarantine\" || '' }}"
+                operator: NotEquals
+                value: "true"

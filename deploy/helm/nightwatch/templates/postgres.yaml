@@ -1,0 +1,68 @@
+{{- if .Values.postgres.inCluster }}
+# The scribe's ledger for dev and kind. Production uses a managed PostgreSQL.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: nightwatch-postgres
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+    app.kubernetes.io/name: nightwatch-postgres
+spec:
+  serviceName: nightwatch-postgres
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: nightwatch-postgres }
+  template:
+    metadata:
+      labels: {{- include "nightwatch.labels" . | nindent 8 }}
+        app.kubernetes.io/name: nightwatch-postgres
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        {{- if .Values.podSecurity.setRunAsUser }}
+        runAsUser: 999
+        fsGroup: 999
+        {{- end }}
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image.repository }}:{{ .Values.postgres.image.tag }}
+          ports: [{ name: pg, containerPort: 5432 }]
+          env:
+            - { name: POSTGRES_USER, value: nightwatch }
+            - { name: POSTGRES_DB, value: nightwatch }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ .Values.postgres.existingSecret }}, key: password } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          readinessProbe:
+            exec: { command: ["pg_isready", "-U", "nightwatch"] }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: run, mountPath: /var/run/postgresql }
+      volumes:
+        - { name: run, emptyDir: {} }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- if .Values.postgres.storageClass }}
+        storageClassName: {{ .Values.postgres.storageClass }}
+        {{- end }}
+        resources: { requests: { storage: {{ .Values.postgres.storage }} } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nightwatch-postgres
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: nightwatch-postgres }
+  ports: [{ name: pg, port: 5432, targetPort: pg }]
+{{- end }}

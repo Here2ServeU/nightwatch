@@ -1,0 +1,7 @@
+global:
+  platform: gke
+postgres:
+  inCluster: false        # use Cloud SQL for PostgreSQL with the pgvector extension
+monitoring:
+  serviceMonitor: true
+  prometheusRule: true

@@ -1,0 +1,44 @@
+{{- if .Values.dashboard.enabled }}
+# The map room. Not exposed to the internet by default: use port-forward or your ingress + SSO.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nightwatch-dashboard
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+    app.kubernetes.io/name: nightwatch-dashboard
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: nightwatch-dashboard }
+  template:
+    metadata:
+      labels: {{- include "nightwatch.labels" . | nindent 8 }}
+        app.kubernetes.io/name: nightwatch-dashboard
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {{- include "nightwatch.podSecurity" . | nindent 8 }}
+      containers:
+        - name: dashboard
+          image: {{ include "nightwatch.image" (list . .Values.dashboard.image) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports: [{ name: http, containerPort: 3000 }]
+          env:
+            - { name: NIGHTWATCH_API_URL, value: "http://nightwatch-agent:8080" }
+            - name: NIGHTWATCH_API_KEY
+              valueFrom: { secretKeyRef: { name: {{ .Values.agent.existingSecret }}, key: dashboard-api-key, optional: true } }
+          securityContext: {{- include "nightwatch.containerSecurity" . | nindent 12 }}
+          resources: {{- toYaml .Values.dashboard.resources | nindent 12 }}
+          volumeMounts:
+            - { name: cache, mountPath: /app/.next/cache }
+      volumes:
+        - { name: cache, emptyDir: { sizeLimit: 64Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nightwatch-dashboard
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: nightwatch-dashboard }
+  ports: [{ name: http, port: 3000, targetPort: http }]
+{{- end }}

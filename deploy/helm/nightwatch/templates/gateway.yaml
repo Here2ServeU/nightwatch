@@ -1,0 +1,80 @@
+{{- if .Values.gateway.enabled }}
+# The gatekeeper: LiteLLM proxy. One door for every model call, with a fallback.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nightwatch-gateway
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    model_list:
+      - model_name: primary
+        litellm_params:
+          model: {{ .Values.gateway.models.primary }}
+          {{- if hasPrefix "ollama/" .Values.gateway.models.primary }}
+          api_base: {{ .Values.gateway.ollamaBaseUrl }}
+          {{- end }}
+      - model_name: fallback
+        litellm_params:
+          model: {{ .Values.gateway.models.fallback }}
+          {{- if hasPrefix "ollama/" .Values.gateway.models.fallback }}
+          api_base: {{ .Values.gateway.ollamaBaseUrl }}
+          {{- end }}
+      - model_name: embedding
+        litellm_params:
+          model: {{ .Values.gateway.models.embedding }}
+    litellm_settings:
+      drop_params: true
+      request_timeout: 30
+      num_retries: 1
+    router_settings:
+      fallbacks: [{"primary": ["fallback"]}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nightwatch-gateway
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+    app.kubernetes.io/name: nightwatch-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: nightwatch-gateway }
+  template:
+    metadata:
+      labels: {{- include "nightwatch.labels" . | nindent 8 }}
+        app.kubernetes.io/name: nightwatch-gateway
+      annotations:
+        checksum/config: {{ .Values.gateway.models | toJson | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {{- include "nightwatch.podSecurity" . | nindent 8 }}
+      containers:
+        - name: litellm
+          image: {{ .Values.gateway.image.repository }}:{{ .Values.gateway.image.tag }}
+          args: ["--config", "/config/config.yaml", "--port", "4000"]
+          ports: [{ name: http, containerPort: 4000 }]
+          envFrom:
+            - secretRef: { name: {{ .Values.gateway.existingSecret }}, optional: true }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          readinessProbe:
+            httpGet: { path: /health/readiness, port: http }
+            periodSeconds: 15
+          resources: {{- toYaml .Values.gateway.resources | nindent 12 }}
+          volumeMounts:
+            - { name: config, mountPath: /config }
+      volumes:
+        - name: config
+          configMap: { name: nightwatch-gateway }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nightwatch-gateway
+  labels: {{- include "nightwatch.labels" . | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: nightwatch-gateway }
+  ports: [{ name: http, port: 4000, targetPort: http }]
+{{- end }}

@@ -1,0 +1,7 @@
+global:
+  platform: aks
+postgres:
+  inCluster: false        # use Azure Database for PostgreSQL Flexible Server with pgvector
+monitoring:
+  serviceMonitor: true
+  prometheusRule: true

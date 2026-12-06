@@ -1,0 +1,12 @@
+The night watch is on duty in namespace {{ .Release.Namespace }}.
+
+Safety:  dry run = {{ .Values.safety.dryRun }}  ·  auto actions = {{ .Values.safety.autoActionsEnabled }}
+         (only quarantine_pod is automatic; everything else waits for a human yes)
+
+Check it:
+  kubectl -n {{ .Release.Namespace }} get pods
+  kubectl -n {{ .Release.Namespace }} port-forward svc/nightwatch-dashboard 3000:3000
+  kubectl -n {{ .Release.Namespace }} get nightwatchactions
+
+Turn every action into a dry run (kill switch):
+  helm upgrade {{ .Release.Name }} deploy/helm/nightwatch -n {{ .Release.Namespace }} --reuse-values --set safety.dryRun=true

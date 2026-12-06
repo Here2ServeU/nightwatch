@@ -1,0 +1,50 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: nightwatchactions.nightwatch.io
+spec:
+  group: nightwatch.io
+  scope: Namespaced
+  names:
+    kind: NightWatchAction
+    plural: nightwatchactions
+    singular: nightwatchaction
+    shortNames: [nwa]
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - { name: Action, type: string, jsonPath: .spec.action }
+        - { name: Target, type: string, jsonPath: .spec.target }
+        - { name: Approved, type: boolean, jsonPath: .spec.approved }
+        - { name: Phase, type: string, jsonPath: .status.phase }
+        - { name: Age, type: date, jsonPath: .metadata.creationTimestamp }
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [incidentId, tenantId, action, tier, target, expiresAt]
+              properties:
+                incidentId: { type: string }
+                tenantId: { type: string }
+                action:
+                  type: string
+                  enum: [quarantine_pod, delete_pod, scale_to_zero, cordon_node,
+                         revoke_sa_tokens, recommend_rollback]
+                tier: { type: string, enum: [auto, ask] }
+                targetNamespace: { type: string, nullable: true }
+                target: { type: string, maxLength: 253 }
+                reason: { type: string, maxLength: 500 }
+                approved: { type: boolean, default: false }
+                denied: { type: boolean, default: false }
+                approvedBy: { type: string }
+                dryRun: { type: boolean, default: true }
+                expiresAt: { type: string, format: date-time }
+            status:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true

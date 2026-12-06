@@ -1,0 +1,12 @@
+# OpenShift: restricted-v2 SCC compatible. OpenShift picks the UID, so we do not set one.
+global:
+  platform: openshift
+podSecurity:
+  setRunAsUser: false
+falco:
+  # Falco needs privileged access to read kernel events. On OpenShift, grant the
+  # falco ServiceAccount the privileged SCC (see docs/runbooks/install-openshift.md).
+  driver:
+    kind: modern_ebpf
+postgres:
+  storageClass: ""

@@ -1,0 +1,111 @@
+# NightWatch values. Defaults are SAFE: dry run on, auto actions limited to quarantine.
+
+global:
+  tenantId: local
+  clusterName: kind-nightwatch
+  platform: kind            # kind | eks | gke | aks | openshift
+  imageRegistry: ghcr.io/here2serveu
+  imagePullPolicy: IfNotPresent
+
+# The kill switch. true = every action is a dry run, whatever the agent asks for.
+safety:
+  dryRun: true
+  autoActionsEnabled: true
+  approvalTimeoutSeconds: 900
+
+agent:
+  image: { repository: nightwatch-agent, tag: "1.0.0" }
+  replicas: 1
+  logLevel: INFO
+  dailyTokenBudget: 200000
+  llmEnabled: true
+  otelEndpoint: ""
+  # Secret with optional keys: database-url, gateway-api-key, slack-bot-token,
+  # slack-signing-secret, api-key-hashes. Create it yourself or with External Secrets.
+  existingSecret: nightwatch-secrets
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 384Mi }
+
+responder:
+  image: { repository: nightwatch-responder, tag: "1.0.0" }
+  resources:
+    requests: { cpu: 20m, memory: 96Mi }
+    limits: { cpu: 200m, memory: 256Mi }
+
+dashboard:
+  enabled: true
+  image: { repository: nightwatch-dashboard, tag: "1.0.0" }
+  resources:
+    requests: { cpu: 20m, memory: 96Mi }
+    limits: { cpu: 300m, memory: 256Mi }
+
+# The gatekeeper: LiteLLM proxy. Provider keys come from gateway.existingSecret.
+gateway:
+  enabled: true
+  image: { repository: ghcr.io/berriai/litellm, tag: "main-v1.55.10" }
+  existingSecret: nightwatch-gateway
+  # Model names the agent asks for ("primary", "fallback", "embedding") mapped to real models.
+  # Fill these in for your provider. A local model (for example through Ollama) works as fallback.
+  models:
+    primary: "openai/gpt-4o-mini"
+    fallback: "ollama/llama3.1:8b"
+    embedding: "openai/text-embedding-3-small"
+  ollamaBaseUrl: "http://ollama.ollama:11434"
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 768Mi }
+
+# The scribe's ledger. In-cluster PostgreSQL + pgvector for dev; use a managed
+# database (RDS, Cloud SQL, Azure Database for PostgreSQL) in production.
+postgres:
+  inCluster: true
+  image: { repository: pgvector/pgvector, tag: "pg16" }
+  storage: 5Gi
+  storageClass: ""
+  existingSecret: nightwatch-postgres   # keys: password
+
+nats:
+  enabled: true
+  config:
+    jetstream:
+      enabled: true
+      fileStore:
+        pvc: { size: 2Gi }
+
+falco:
+  enabled: true
+  driver:
+    kind: modern_ebpf
+  tty: true
+  customRules:
+    nightwatch-rules.yaml: |
+      - rule: NightWatch crypto miner process
+        desc: A process named like a known crypto miner started in a container
+        condition: spawned_process and container and proc.name in (xmrig, minerd, cpuminer, ethminer)
+        output: "Crypto miner process started (proc=%proc.name cmd=%proc.cmdline pod=%k8s.pod.name ns=%k8s.ns.name image=%container.image.repository)"
+        priority: CRITICAL
+        tags: [nightwatch, cryptomining]
+      - rule: NightWatch shell in container
+        desc: A shell was started inside a running container by exec (not its entrypoint)
+        condition: spawned_process and container and shell_procs and container_entrypoint and proc.vpid != 1
+        output: "Shell in container (user=%user.name cmd=%proc.cmdline pod=%k8s.pod.name ns=%k8s.ns.name image=%container.image.repository)"
+        priority: NOTICE
+        tags: [nightwatch, shell]
+  falcosidekick:
+    enabled: true
+    config:
+      nats:
+        hostport: "nats://nightwatch-nats:4222"
+        subjecttemplate: "alerts.falco"
+        minimumpriority: "notice"
+
+monitoring:
+  serviceMonitor: false     # true when the Prometheus Operator is installed
+  prometheusRule: false
+
+podSecurity:
+  # OpenShift assigns its own UID range: leave runAsUser unset there.
+  setRunAsUser: true
+  runAsUser: 10001
+
