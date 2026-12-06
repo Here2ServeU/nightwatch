@@ -1,0 +1,2 @@
+bucket = "REPLACE-tf-state-bucket"
+prefix = "nightwatch/gke-dev"
