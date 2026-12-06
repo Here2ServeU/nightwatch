@@ -34,7 +34,7 @@ jobs:
           tags: ${{ steps.meta.outputs.image }}
           provenance: true
       - name: scan image (fail on fixable critical)
-        uses: aquasecurity/trivy-action@0.29.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ steps.meta.outputs.image }}
           severity: CRITICAL
