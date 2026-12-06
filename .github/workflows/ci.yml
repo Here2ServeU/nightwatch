@@ -1,0 +1,111 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: agent + responder (lint, types, tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -e "agent[dev]" -e "responder[dev]"
+      - run: make check
+      - name: evals (golden incidents, rule-based)
+        run: python tests/evals/run_evals.py
+      - name: teleprompter law (every course section 500-700 spoken words)
+        run: python scripts/count-words.py
+
+  dashboard:
+    name: dashboard (build)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: dashboard } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: dashboard/package-lock.json }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run build
+        env: { NEXT_TELEMETRY_DISABLED: "1" }
+
+  helm:
+    name: helm (lint + template on every platform)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with: { version: v3.16.4 }
+      - run: helm dependency build deploy/helm/nightwatch
+      - run: helm lint deploy/helm/nightwatch
+      - name: template for kind, eks, gke, aks, openshift
+        run: |
+          for p in eks gke aks openshift; do
+            helm template nw deploy/helm/nightwatch -n nightwatch -f deploy/helm/nightwatch/values-$p.yaml > /dev/null
+          done
+          helm template nw deploy/helm/nightwatch -n nightwatch > /dev/null
+
+  terraform:
+    name: terraform (fmt + validate)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: "1.10.3" }
+      - run: terraform fmt -check -recursive infra
+      - name: validate each environment
+        run: |
+          for env in eks-dev gke-dev aks-dev; do
+            terraform -chdir=infra/envs/$env init -backend=false -input=false
+            terraform -chdir=infra/envs/$env validate
+          done
+
+  shell:
+    name: scripts (shellcheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -x -e SC1091 scripts/*.sh
+
+  smoke:
+    name: kind smoke test (install + ingest + safety)
+    runs-on: ubuntu-latest
+    needs: [python, helm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with: { version: v3.16.4 }
+      - uses: helm/kind-action@v1
+        with: { cluster_name: nightwatch, config: scripts/kind-config.yaml }
+      - name: build and load images
+        run: |
+          for svc in agent responder; do
+            docker build -f $svc/Dockerfile -t ghcr.io/here2serveu/nightwatch-$svc:1.0.0 .
+            kind load docker-image ghcr.io/here2serveu/nightwatch-$svc:1.0.0 --name nightwatch
+          done
+      - name: install (no LLM, no Falco, dry run)
+        run: |
+          kubectl create ns nightwatch
+          ./scripts/secrets-dev.sh
+          HELM_EXTRA="--set falco.enabled=false --set gateway.enabled=false --set dashboard.enabled=false --set agent.llmEnabled=false" ./scripts/install.sh
+      - run: ./scripts/check-up.sh
+      - run: ./scripts/check-secure.sh
+      - name: fake miner alert becomes a quarantine request
+        run: |
+          kubectl -n nightwatch port-forward svc/nightwatch-agent 18080:8080 & sleep 3
+          curl -fsS -X POST localhost:18080/api/ingest/falco -H 'content-type: application/json' \
+            -d @tests/drills/miner-alert.json
+          sleep 5
+          kubectl -n nightwatch get nightwatchactions -o wide
+          kubectl -n nightwatch get nightwatchactions -o jsonpath='{.items[0].spec.action}' | grep -q quarantine_pod
