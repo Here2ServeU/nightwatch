@@ -2,8 +2,6 @@
 
 **It watches your clusters all night, explains every alarm in plain words, closes the gate on real threats in seconds, and asks you before anything risky.** Runs on EKS, GKE, AKS and OpenShift, and on your laptop with kind.
 
-[PLACEHOLDER: record the v1.0 demo GIF: fake miner starts → quarantined → Slack approval → dashboard]
-
 ```bash
 make up            # kind + images + NightWatch, one command
 make attack-miner  # a safe, fake crypto miner
